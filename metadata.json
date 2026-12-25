@@ -1,0 +1,6 @@
+{
+  "name": "Cylinder Guard",
+  "description": "Dual-ESP32 Smart LPG Cylinder Monitoring, Leakage Detection & Motorized Valve Control System.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

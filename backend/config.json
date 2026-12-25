@@ -1,0 +1,21 @@
+{
+  "mode": "demo",
+  "masterIp": "192.168.1.40",
+  "masterPort": 80,
+  "slaveIp": "192.168.1.50",
+  "slavePort": 80,
+  "pollIntervalMs": 1500,
+  "connectionTimeoutMs": 2000,
+  "gasThreshold": 1800,
+  "gasWarningThreshold": 1200,
+  "fullCylinderWeightG": 29500,
+  "emptyCylinderWeightG": 15300,
+  "pressureDisplayValue": 126.0,
+  "pressureUnit": "hPa",
+  "pressureJitter": false,
+  "loadCellCalibrationFactor": 420.0,
+  "valveRunMs": 1500,
+  "valveMoveTimeoutMs": 4000,
+  "alarmPolicy": "latch",
+  "controlApiKey": ""
+}

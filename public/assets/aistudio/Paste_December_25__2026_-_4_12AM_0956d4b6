@@ -1,0 +1,1160 @@
+PROJECT: Dual-ESP32 Smart LPG Cylinder Monitoring, Leakage Detection & Motorized Valve Control System
+ROLE & EXPECTATIONS
+
+Act as a senior full-stack engineer, embedded systems engineer, IoT architect, UI/UX designer, and firmware developer.
+
+Build a complete, production-quality, locally runnable Dual-ESP32 Smart LPG Cylinder Monitoring, Leakage Detection, and Motorized Valve Control System.
+
+The deliverable must include:
+
+Updated ESP32 Master firmware (tx.ino).
+Updated ESP32 Slave firmware (rx.ino).
+Complete Python FastAPI backend.
+Complete React + Vite frontend.
+Local telemetry storage and event logging.
+A premium, responsive, animated dark-mode web dashboard.
+Complete setup instructions and a README.
+A simple one-command startup process.
+
+IMPORTANT: Do not provide pseudocode, incomplete snippets, placeholder implementations, or instructions to fill in missing functionality. Generate the actual working project files and their complete contents.
+
+Preserve existing working hardware functionality and pin assignments unless a change is explicitly required below.
+
+1. SYSTEM ARCHITECTURE & HARDWARE DETAILS
+
+The system consists of two ESP32 boards communicating over Wi-Fi.
+
+A. Master ESP32 (tx.ino)
+
+The Master ESP32 handles sensor acquisition and telemetry.
+
+Hardware configuration
+Component	GPIO	Configuration
+MQ-6 Gas Sensor	34	Analog input
+DHT11	4	Temperature and humidity
+HX711 DT	18	Load cell data
+HX711 SCK	19	Load cell clock
+BMP280	Disabled	Sensor unavailable
+Sensor requirements
+
+MQ-6 Gas Sensor
+
+Read ADC values from GPIO 34.
+Default gas alert threshold: 1800.
+Expose raw ADC readings.
+Avoid invalid or uninitialized sensor values.
+Gas threshold must be configurable through the web dashboard.
+
+DHT11
+
+Return temperature in Celsius.
+Return relative humidity in percentage.
+Handle sensor read failures gracefully.
+Never return NaN or Infinity.
+
+HX711 Load Cell
+
+Return cylinder weight in grams.
+Include configurable calibration factor and tare offset where required.
+Handle disconnected or invalid load-cell readings gracefully.
+
+Pressure Sensor Fallback
+
+The BMP280 module is not working.
+
+Do not crash, block execution, or return NaN.
+
+Instead:
+
+Provide a configurable average pressure value.
+Default display value: 126.
+Allow an alternative configured nominal value of 1013.2 hPa.
+Optional subtle ±0.2 jitter can be enabled through settings.
+Clearly identify the displayed value as AVG / NOMINAL.
+Never represent this fallback as a live BMP280 measurement.
+HTTP API
+
+Expose a GET endpoint on port 80:
+
+GET /status
+
+Expected JSON:
+
+json
+{
+  "temp": 28.4,
+  "hum": 55.0,
+  "pressure": 126,
+  "weight": 14200.5,
+  "gas": 420,
+  "alert": false
+}
+
+
+Requirements:
+
+Return valid JSON.
+Set the correct content type.
+Maintain non-blocking Wi-Fi reconnection.
+Avoid blocking sensor acquisition.
+Keep the HTTP server responsive.
+Use safe defaults when sensors fail.
+B. Slave ESP32 (rx.ino)
+
+The Slave ESP32 controls the safety mechanisms, indicators, buzzer, relay, and motorized valve.
+
+Existing hardware configuration
+
+Preserve these working assignments:
+
+Component	GPIO	Behavior
+Relay	5	HIGH = Tripped, LOW = Safe
+Active-LOW Buzzer	25	LOW = ON, HIGH = OFF
+Red LED	13	Tripped indicator
+Yellow LED	12	Gas alert indicator
+Blue LED	14	Safe indicator
+Manual Trip Button	22	Manual emergency trip
+Manual Reset Button	23	Manual reset
+Add L298N Motor Driver
+
+Add motorized valve control using:
+
+L298N Pin	ESP32 GPIO
+IN1	26
+IN2	27
+ENA	33
+
+Configurable parameter:
+
+VALVE_RUN_MS = 1500
+
+Requirements:
+
+Use non-blocking motor timing.
+Avoid unnecessarily energizing the motor after movement completes.
+Stop the motor after the configured duration.
+Track valve states: OPEN, CLOSED, MOVING.
+Do not falsely report a confirmed physical valve position without position feedback.
+Provide configurable motor run duration.
+Automatic safety behavior
+
+When a gas alert or trip occurs:
+
+Activate the relay trip state.
+Turn on the red LED.
+Activate the buzzer.
+Close the motorized valve.
+Preserve the trip latch until an authorized reset.
+Prevent unsafe automatic reopening.
+
+When reset occurs:
+
+Clear the trip latch only after the gas-safe condition is verified.
+Silence the buzzer.
+Restore relay state.
+Turn on the blue LED.
+Open the valve.
+Turn off inappropriate warning indicators.
+
+Safety requirement: Firmware must prioritize physical safety over dashboard commands. A manual software reset must never override an active gas alert or a latched hardware safety condition.
+
+HTTP Control API
+
+Expose the following endpoints on port 80.
+
+GET /status
+
+Expected response:
+
+json
+{
+  "tripped": false,
+  "gasAlert": false,
+  "valve": "OPEN"
+}
+
+
+POST /trip
+
+Trigger emergency trip.
+Latch red LED.
+Activate buzzer.
+Set relay to HIGH.
+Close valve.
+
+POST /reset
+
+Verify safe conditions.
+Clear trip latch.
+Silence buzzer.
+Set relay to LOW.
+Activate blue LED.
+Open valve.
+
+POST /valve/open
+
+Request valve opening.
+Reject unsafe opening requests.
+
+POST /valve/close
+
+Request valve closing.
+Firmware networking
+Maintain non-blocking Wi-Fi connectivity.
+Support HTTP requests without freezing button processing.
+Add CORS headers to HTTP responses.
+Handle malformed requests.
+Implement appropriate request timeouts.
+Keep manual buttons operational regardless of dashboard connectivity.
+2. WEB APPLICATION TECHNOLOGY STACK
+Backend
+
+Use:
+
+Python 3.11+
+FastAPI
+Uvicorn
+HTTPX
+SQLite for persistent event and telemetry storage.
+CSV export support.
+
+The backend acts as the central API gateway between the browser and both ESP32 boards.
+
+Responsibilities:
+
+Communicate with Master TX and Slave RX.
+Poll telemetry at configurable intervals.
+Aggregate hardware statuses.
+Handle timeouts and disconnected devices.
+Provide demo/simulation mode.
+Record telemetry.
+Record safety events.
+Expose REST APIs to the frontend.
+Provide WebSocket-based live updates.
+Export historical telemetry to CSV.
+
+Never allow an ESP32 connection failure to crash the backend.
+
+Frontend
+
+Use:
+
+React
+Vite
+Tailwind CSS
+Lucide React icons
+Recharts or Chart.js
+Framer Motion
+React Router if useful.
+
+The frontend must be a fully functional Single Page Application.
+
+3. VISUAL DESIGN SYSTEM — PREMIUM INDUSTRIAL IoT DASHBOARD
+
+This section is extremely important.
+
+The website must look like a premium industrial IoT monitoring platform designed by a professional product-design team.
+
+Take visual inspiration from:
+
+Vercel's polished dashboard layouts.
+Linear's minimal interface.
+Modern industrial SCADA monitoring software.
+Premium dark-mode analytics platforms.
+High-end glassmorphism interfaces.
+
+Do not make it look like a basic Bootstrap admin panel.
+
+A. Overall visual identity
+
+Product name: CYLINDER GUARD
+
+Subtitle: Smart LPG Safety & Monitoring System
+
+Design language:
+
+Premium dark industrial interface.
+Deep charcoal and midnight navy backgrounds.
+Subtle glassmorphism.
+Carefully controlled neon accents.
+Rounded cards.
+Thin borders.
+Soft shadows.
+Smooth transitions.
+Clean typography.
+High information density without clutter.
+Color palette
+Purpose	Color
+Main background	#080D17
+Secondary background	#0D1523
+Glass cards	#121D2D
+Card borders	rgba(255,255,255,0.08)
+Primary accent	#38BDF8
+Secondary accent	#818CF8
+Safe status	#22C55E
+Warning status	#F59E0B
+Critical status	#EF4444
+Primary text	#F8FAFC
+Secondary text	#94A3B8
+Muted text	#64748B
+
+Use red only for genuinely dangerous states, amber for warnings, green for safe conditions, and blue for navigation and general system accents.
+
+Typography
+
+Use:
+
+Inter for general interface typography.
+Space Grotesk for prominent headings.
+JetBrains Mono for sensor readings, IP addresses, and technical values.
+
+Use large, readable numerical values.
+
+Examples:
+
+Gas ADC: 420
+Cylinder weight: 14.20 kg
+Temperature: 28.4°C
+Humidity: 55%
+
+Use consistent font weights, spacing, and alignment.
+
+B. Application layout
+
+Design a professional desktop dashboard with:
+
+Fixed left sidebar.
+Top navigation bar.
+Main dashboard content.
+Responsive mobile navigation.
+Slide-out settings drawer.
+Toast notification system.
+Sidebar
+
+<Describe the sidebar as follows>
+
+Width: approximately 250px on desktop.
+
+Brand section:
+
+Minimal custom LPG cylinder shield logo.
+CYLINDER GUARD.
+Small label: SMART LPG SAFETY.
+
+Navigation:
+
+Overview
+Live Monitoring
+Control Center
+Analytics
+Event History
+Device Management
+Settings
+
+Bottom section:
+
+Master ESP32 connection indicator.
+Slave ESP32 connection indicator.
+Backend server status.
+Version information.
+
+Active navigation should have a subtle blue gradient background and a glowing left indicator.
+
+Sidebar should collapse on smaller desktop screens and become a slide-out drawer on mobile.
+
+Top navigation bar
+
+Include:
+
+Current page title and breadcrumb.
+Live system clock.
+Hardware/Demo mode indicator.
+Master connection status.
+Slave connection status.
+Notification bell.
+Alarm mute/unmute control.
+Settings gear icon.
+User/system avatar icon.
+
+Show a small green animated pulse when devices are online.
+
+If a device disconnects, show an amber or red connection indicator with a useful tooltip.
+
+4. MAIN OVERVIEW DASHBOARD
+
+The overview page is the primary screen users see when opening the website.
+
+It must look visually impressive, well-organized, and immediately understandable.
+
+A. Full-width critical alert banner
+
+At the top of the dashboard, create a prominent alert banner.
+
+Safe state:
+
+Small green shield icon.
+Text: SYSTEM OPERATING NORMALLY.
+Subtext: All safety parameters are within configured limits.
+
+Gas alert/trip state:
+
+Full-width red banner.
+Animated red border and subtle pulsing glow.
+Large warning icon.
+Text: CRITICAL LPG LEAK DETECTED.
+Display current gas ADC.
+Display trip state.
+Display valve state.
+Show emergency action status.
+
+Never use alarming red animation when the system is safe.
+
+B. Top telemetry cards
+
+Create four premium glass cards.
+
+Card 1: Gas Concentration
+
+Large ADC number.
+MQ-6 icon.
+Color-coded status.
+Horizontal animated meter.
+Safe / Warning / Danger label.
+Configured threshold marker.
+
+Card 2: Cylinder Weight
+
+Large weight reading.
+Display kg and grams.
+Weight change indicator.
+Remaining LPG percentage.
+
+Card 3: Temperature
+
+Temperature icon.
+Large Celsius reading.
+Small status indicator.
+
+Card 4: Humidity
+
+Droplet icon.
+Large humidity percentage.
+Small status indicator.
+
+Use smooth number transitions when readings update.
+
+C. Large LPG cylinder visualization
+
+This is one of the most important visual elements.
+
+Create a custom animated SVG/CSS LPG cylinder gauge.
+
+Design:
+
+A realistic vertical LPG cylinder silhouette.
+Metallic dark-grey cylinder body.
+Subtle highlights.
+Blue or cyan liquid/fill visualization.
+Dynamic fill level corresponding to remaining LPG.
+Glowing fill boundary.
+Percentage shown prominently inside or beside the cylinder.
+Weight displayed below.
+
+Display:
+
+68% REMAINING
+14.20 KG
+ESTIMATED 12 DAYS LEFT
+
+Calculate remaining percentage using configurable full and empty cylinder weights.
+
+Use:
+
+remainingPercentage = ((currentWeight - emptyWeight) / (fullWeight - emptyWeight)) * 100
+
+Clamp the result between 0 and 100.
+
+Estimate remaining days from historical consumption when sufficient data exists. Otherwise display INSUFFICIENT HISTORY, rather than inventing a prediction.
+
+Include a small animated indicator when telemetry updates.
+
+D. Pressure card
+
+Display average pressure in a separate compact card.
+
+Requirements:
+
+Large value.
+Unit configured appropriately.
+Small badge: AVG / NOMINAL.
+Subtext: Fallback display value — BMP280 unavailable.
+Small settings icon.
+Never imply it is a real-time sensor reading.
+5. LIVE MONITORING PAGE
+
+Create a dedicated live monitoring page.
+
+Include:
+
+Gas concentration monitor
+Large semicircular or circular gauge.
+Dynamic ADC reading.
+Configured threshold.
+Safe, Warning, Danger zones.
+Animated needle or progress arc.
+Clear status label.
+Weight monitor
+Large cylinder weight.
+Remaining percentage.
+Full and empty reference values.
+Weight history.
+Environment monitoring
+Temperature.
+Humidity.
+Average pressure.
+Device information
+Master ESP32 IP.
+Slave ESP32 IP.
+Last successful communication.
+Poll interval.
+Device connection status.
+Last telemetry update timestamp.
+
+Use real-time updates without refreshing the page.
+
+6. INTERACTIVE CONTROL CENTER
+
+This page must have a strong industrial safety-control aesthetic.
+
+A. Emergency control panel
+
+Create a large central control card.
+
+Emergency Trip Button
+
+Label:
+
+EMERGENCY TRIP
+
+Subtext:
+
+CUT POWER & CLOSE VALVE
+
+Design:
+
+Large red button.
+Red glowing border.
+Warning triangle icon.
+Hover animation.
+Press animation.
+Confirmation dialog before triggering.
+Loading indicator while command executes.
+
+On successful response:
+
+Update the displayed trip state.
+Update valve state.
+Add an audit log event.
+Show confirmation toast.
+
+System Reset Button
+
+Label:
+
+SYSTEM RESET
+
+Subtext:
+
+RESTORE POWER & OPEN VALVE
+
+Design:
+
+Large blue/green button.
+Reset icon.
+Confirmation dialog.
+Require safe gas conditions.
+Display an error if the hardware rejects the reset.
+
+Never optimistically show a successful reset before the Slave confirms it.
+
+B. Motorized valve control card
+
+Create a visually attractive valve status card.
+
+Include:
+
+Custom SVG motorized valve illustration.
+Animated rotation or movement during transitions.
+Current state: OPEN / CLOSED / MOVING / UNKNOWN.
+Last action.
+Motor duration.
+Manual Open button.
+Manual Close button.
+
+Use:
+
+Green for open.
+Red for closed.
+Amber for moving.
+Grey for unknown/disconnected.
+
+Manual commands must respect the firmware safety interlocks.
+
+C. Physical LED mirror
+
+Create three small LED indicator components:
+
+Indicator	Safe condition
+Red LED	OFF
+Yellow LED	OFF
+Blue LED	ON
+
+During a trip:
+
+Red LED ON.
+Blue LED OFF.
+
+During a gas alert:
+
+Yellow LED ON.
+
+Each indicator should visually glow when active.
+
+Use clear labels:
+
+TRIPPED
+GAS ALERT
+SAFE
+
+Only show hardware-confirmed states when hardware mode is active.
+
+7. ANALYTICS & LIVE CHARTS
+
+Create a dedicated analytics page with premium chart styling.
+
+Use smooth line charts with dark backgrounds and gradient fills.
+
+Chart 1: Gas ADC history
+Last 60 readings.
+X-axis: Time.
+Y-axis: ADC.
+Green safe region.
+Amber warning region.
+Red danger threshold.
+Dashed threshold line.
+Hover tooltips.
+Chart 2: Cylinder weight history
+Last 60 readings.
+X-axis: Time.
+Y-axis: Weight in grams or kg.
+Smooth blue/cyan line.
+Gradient fill.
+Interactive tooltips.
+Chart 3: Environmental trends
+Temperature.
+Humidity.
+Optional separate series.
+Analytics summary cards
+Average gas ADC.
+Peak gas ADC.
+Average cylinder weight.
+Estimated daily consumption.
+Total recorded readings.
+System uptime, where available.
+
+Include time-range filters:
+
+Last 15 minutes.
+Last hour.
+Last 6 hours.
+Last 24 hours.
+Last 7 days.
+8. EVENT HISTORY & AUDIT LOG
+
+Create a dedicated event-history page.
+
+Design it like a professional industrial activity timeline.
+
+Each event must have:
+
+Timestamp.
+Event category.
+Description.
+Severity.
+Source: Hardware / Dashboard / System.
+Relevant device information.
+
+Event categories:
+
+Gas leak detected.
+Gas level returned to safe.
+Manual trip.
+Automatic trip.
+Software reset.
+Valve opened.
+Valve closed.
+Valve movement.
+Master disconnected.
+Slave disconnected.
+Device reconnected.
+Sensor error.
+Configuration updated.
+
+Use color-coded event icons.
+
+Add:
+
+Search.
+Event type filters.
+Severity filters.
+Date filters.
+Pagination or virtual scrolling.
+CSV export button.
+
+CSV export must download actual stored telemetry, not just currently visible chart points.
+
+9. SETTINGS DRAWER — ZERO-CODE CONFIGURATION
+
+Create a polished slide-out settings drawer.
+
+It must allow all configuration without editing source code.
+
+Save settings in both:
+
+Browser localStorage.
+Backend config.json.
+
+Backend configuration should be the persistent source of truth for hardware-related settings. Handle synchronization and configuration conflicts clearly.
+
+Network settings
+Master TX IP.
+Slave RX IP.
+Master port.
+Slave port.
+Poll interval in milliseconds.
+Connection timeout.
+Sensor settings
+Gas alert threshold (default 1800).
+Warning threshold.
+Full cylinder weight in grams.
+Empty cylinder weight in grams.
+Pressure display value (default 126).
+Pressure unit.
+Optional pressure jitter.
+Load-cell calibration factor.
+Valve settings
+Valve motor duration (default 1500 ms).
+Motor movement timeout.
+Valve command controls.
+Operation modes
+
+Provide a segmented toggle:
+
+LIVE HARDWARE MODE
+DEMO / SIMULATION MODE
+
+Hardware mode:
+
+Communicate with real ESP32 boards.
+Display actual device connection state.
+Disable simulated telemetry generation.
+
+Demo mode:
+
+Work without ESP32 boards.
+Generate realistic changing telemetry.
+Simulate device connections.
+Simulate valve transitions.
+Simulate trip/reset behavior.
+Generate event logs.
+Keep charts updating.
+
+Add a prominent button:
+
+SIMULATE GAS LEAK
+
+This should trigger a simulated critical gas event, alarm, dashboard banner, and valve-closing animation without sending dangerous commands to physical hardware.
+
+Provide:
+
+Save settings.
+Restore defaults.
+Test master connection.
+Test slave connection.
+Reset demo state.
+
+Validate IP addresses, numeric inputs, and configuration limits.
+
+10. ALERTS, NOTIFICATIONS & AUDIO
+Browser notifications
+
+Use the Web Notifications API.
+
+Request permission only after user interaction.
+
+Trigger notifications for:
+
+Gas concentration exceeding the configured threshold.
+Automatic trip.
+Manual trip.
+Device disconnection.
+System returning to a safe state.
+
+Prevent repeated notifications for the same continuous alert.
+
+Web Audio alarm
+
+Implement an in-browser siren using the Web Audio API.
+
+Requirements:
+
+No external audio files required.
+Distinct alarm pattern for critical alerts.
+Start audio only after user interaction when browser autoplay restrictions require it.
+One-click mute/unmute.
+Clearly indicate muted state.
+Stop the alarm when the critical condition clears or is acknowledged, according to the configured alert policy.
+
+The physical ESP32 buzzer remains independent of browser audio.
+
+11. BACKEND IMPLEMENTATION
+
+Create the following structure:
+
+text
+backend/
+├── app/
+│   ├── __init__.py
+│   ├── main.py
+│   ├── config.py
+│   ├── database.py
+│   ├── models.py
+│   ├── schemas.py
+│   ├── esp32_client.py
+│   ├── telemetry.py
+│   ├── simulation.py
+│   ├── event_logger.py
+│   ├── websocket_manager.py
+│   └── routes/
+│       ├── __init__.py
+│       ├── status.py
+│       ├── control.py
+│       ├── settings.py
+│       ├── history.py
+│       └── export.py
+├── config.json
+├── requirements.txt
+└── README.md
+
+Backend REST endpoints
+
+Implement:
+
+GET /api/status
+GET /api/telemetry
+GET /api/telemetry/history
+GET /api/events
+POST /api/control/trip
+POST /api/control/reset
+POST /api/control/valve/open
+POST /api/control/valve/close
+GET /api/settings
+PUT /api/settings
+POST /api/settings/test-master
+POST /api/settings/test-slave
+POST /api/demo/start
+POST /api/demo/stop
+POST /api/demo/gas-leak
+GET /api/export/csv
+GET /api/health
+
+Also implement:
+
+WS /ws/live
+
+Broadcast live telemetry and status updates.
+
+Backend reliability
+Use HTTPX asynchronous requests.
+Set connection and response timeouts.
+Use independent Master and Slave communication handling.
+Handle partial connectivity.
+Store telemetry in SQLite.
+Store event history persistently.
+Use configurable polling.
+Avoid duplicate event generation.
+Log errors without crashing.
+Use Pydantic validation.
+Add appropriate CORS configuration.
+Validate control commands.
+Keep demo mode isolated from hardware mode.
+12. FRONTEND PROJECT STRUCTURE
+
+Create:
+
+text
+frontend/
+├── public/
+│   └── logo.svg
+├── src/
+│   ├── components/
+│   │   ├── Sidebar.jsx
+│   │   ├── Topbar.jsx
+│   │   ├── AlertBanner.jsx
+│   │   ├── GlassCard.jsx
+│   │   ├── GasGauge.jsx
+│   │   ├── CylinderGauge.jsx
+│   │   ├── ValveControl.jsx
+│   │   ├── LEDIndicators.jsx
+│   │   ├── TelemetryCard.jsx
+│   │   ├── LiveChart.jsx
+│   │   ├── SettingsDrawer.jsx
+│   │   ├── ConfirmDialog.jsx
+│   │   ├── NotificationToast.jsx
+│   │   └── ConnectionStatus.jsx
+│   ├── pages/
+│   │   ├── Overview.jsx
+│   │   ├── Monitoring.jsx
+│   │   ├── ControlCenter.jsx
+│   │   ├── Analytics.jsx
+│   │   ├── EventHistory.jsx
+│   │   └── DeviceManagement.jsx
+│   ├── hooks/
+│   │   ├── useTelemetry.js
+│   │   ├── useWebSocket.js
+│   │   ├── useNotifications.js
+│   │   └── useAlarm.js
+│   ├── services/
+│   │   └── api.js
+│   ├── context/
+│   │   └── AppContext.jsx
+│   ├── utils/
+│   │   ├── calculations.js
+│   │   └── formatters.js
+│   ├── App.jsx
+│   ├── main.jsx
+│   └── index.css
+├── package.json
+├── vite.config.js
+├── tailwind.config.js
+└── postcss.config.js
+
+
+You may improve the architecture where necessary, but all major responsibilities must remain separated.
+
+13. RESPONSIVENESS & MICRO-INTERACTIONS
+
+The interface must work perfectly on:
+
+1920px desktop monitors.
+1440px laptops.
+1024px tablets.
+768px tablets.
+390px smartphones.
+360px smartphones.
+Mobile requirements
+Sidebar becomes a hamburger-triggered drawer.
+Cards stack vertically.
+Charts remain readable.
+Control buttons become full-width where necessary.
+Critical alerts remain visible.
+Settings drawer occupies the available screen width.
+No horizontal overflow.
+No tiny text.
+Emergency trip control must remain easily accessible.
+Animations
+
+Use Framer Motion for:
+
+Page transitions.
+Card entrance animations.
+Sidebar transitions.
+Drawer opening/closing.
+Modal appearance.
+Toast notifications.
+Number updates.
+Valve movement.
+LED glow effects.
+Alert banner pulsing.
+
+Use CSS animations for lightweight effects.
+
+Respect prefers-reduced-motion.
+
+Animations must be smooth and restrained. Avoid excessive neon, spinning decorations, or unnecessary movement.
+
+14. DATA FLOW & REAL-TIME BEHAVIOR
+
+The intended architecture is:
+
+text
+MQ-6 / DHT11 / HX711
+          |
+          v
+     MASTER ESP32
+          |
+       HTTP API
+          |
+          v
+    PYTHON FASTAPI
+          |
+      SQLite DB
+          |
+       WebSocket
+          |
+          v
+      REACT UI
+          |
+     Control API
+          |
+          v
+     SLAVE ESP32
+          |
+    Relay / Buzzer
+    LEDs / L298N
+          |
+          v
+     LPG VALVE
+
+
+The backend must:
+
+Poll Master telemetry.
+Poll Slave status.
+Merge the readings.
+Store historical readings.
+Broadcast live updates.
+Send control commands only to the Slave.
+Keep simulated and hardware data clearly separated.
+
+The frontend must never directly communicate with ESP32 boards.
+
+15. SECURITY & HARDWARE SAFETY
+
+Implement reasonable local-network security and safety protections.
+
+Do not expose control endpoints to the public internet.
+Add configurable API authentication for dashboard control commands.
+Validate every control request.
+Prevent accidental repeated motor commands.
+Use explicit command confirmations.
+Reject reset while gas is unsafe.
+Do not allow demo commands to reach real hardware.
+Keep physical emergency buttons operational without Wi-Fi.
+Do not treat a successful HTTP request as proof of actual valve position.
+Clearly distinguish commanded valve state from confirmed valve position.
+Provide safe handling for disconnected devices.
+Do not automatically reopen the valve following an unexpected reboot or communication failure.
+
+The web dashboard is a monitoring and supervisory interface, not a replacement for certified physical LPG safety equipment.
+
+16. README & ONE-COMMAND STARTUP
+
+Provide a complete README containing:
+
+Project overview.
+Hardware wiring table.
+ESP32 firmware upload instructions.
+Wi-Fi configuration instructions.
+Master/Slave IP configuration.
+Python installation.
+Node.js installation.
+Demo mode instructions.
+Hardware mode instructions.
+API documentation.
+Troubleshooting.
+Safety warnings.
+One-command startup requirement
+
+From the project root, support a single command:
+
+bash
+python run.py
+
+
+This script must:
+
+Check required dependencies.
+Start the FastAPI backend.
+Start the Vite frontend.
+Display backend and frontend URLs.
+Handle shutdown cleanly.
+
+Also provide separate backend and frontend startup commands.
+
+Default URLs:
+
+Dashboard: http://localhost:5173
+Backend API: http://localhost:8000
+API documentation: http://localhost:8000/docs
+
+The application must start in DEMO MODE by default so the complete dashboard can be tested without hardware.
+
+17. FINAL DELIVERABLES
+
+Generate all project files:
+
+text
+CYLINDER-GUARD/
+├── tx.ino
+├── rx.ino
+├── run.py
+├── README.md
+├── backend/
+│   ├── app/
+│   ├── config.json
+│   └── requirements.txt
+└── frontend/
+    ├── public/
+    ├── src/
+    ├── package.json
+    └── configuration files
+
+Quality requirements
+All code must be complete and runnable.
+All API routes must work.
+Frontend components must be connected to actual backend endpoints.
+Charts must display real or simulated historical data.
+Settings must persist across restarts.
+Demo mode must work without hardware.
+Hardware mode must handle disconnected ESP32 devices.
+Control actions must return meaningful success/error responses.
+No NaN, undefined, or broken sensor displays.
+No non-functional buttons.
+No placeholder charts.
+No fake hardware connection indicators.
+No misleading valve position confirmation.
+All original GPIO assignments must be preserved.
+All requested functionality must be implemented.
+FINAL VISUAL QUALITY REQUIREMENT
+
+The final website should resemble a professionally designed, premium industrial IoT SaaS dashboard.
+
+It should have:
+
+A beautiful dark glassmorphism interface.
+An impressive LPG cylinder visualization.
+High-quality gas gauges.
+Elegant real-time charts.
+Clear safety status indicators.
+A sophisticated control center.
+Animated valve and LED components.
+Excellent spacing and typography.
+Smooth interactions.
+Fully responsive layouts.
+
+Do not sacrifice functionality for visual appearance, or visual appearance for functionality.
+
+Build both to a high standard.
+
+EXECUTION INSTRUCTIONS
+
+Start by establishing the complete architecture and file structure.
+
+Then implement the firmware, backend, frontend, configuration, and documentation.
+
+Verify API contracts and data formats across both ESP32 devices and the backend.
+
+Ensure the application works in demo mode before requiring physical hardware.
+
+Finally, provide the complete project files, exact startup instructions, and a concise implementation summary.
